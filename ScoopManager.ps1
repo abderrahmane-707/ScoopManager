@@ -1,22 +1,13 @@
 #Requires -Version 5.1
-<#
-.SYNOPSIS
-    Interactive menu for the Scoop package manager.
-.DESCRIPTION
-    Reads packages.txt and buckets.txt (format: key|second) from the script folder.
-.EXAMPLE
-    powershell -ExecutionPolicy Bypass -File .\ScoopManager.ps1
-#>
 [CmdletBinding()]
 param(
-    [string]$PackageFile = (Join-Path $PSScriptRoot 'packages.txt'),
-    [string]$BucketFile  = (Join-Path $PSScriptRoot 'buckets.txt')
+    [string]$PackageFile,
+    [string]$BucketFile
 )
 
-# Note: StrictMode and ErrorActionPreference='Stop' are intentionally not set,
-# because scoop.ps1 runs in a child scope and would inherit them.
-
-#region UI helpers
+# Resolve default paths here: $PSScriptRoot can be empty inside param() in PowerShell 5.1
+if (-not $PackageFile) { $PackageFile = Join-Path $PSScriptRoot 'Files\Packages.txt' }
+if (-not $BucketFile)  { $BucketFile  = Join-Path $PSScriptRoot 'Files\Buckets.txt' }
 
 function Wait-Key { $null = Read-Host "`nPress Enter to continue" }
 
@@ -134,10 +125,6 @@ function Show-Menu {
     }
 }
 
-#endregion
-
-#region Data helpers
-
 function New-MenuItem([string]$Name, [string]$Label = $Name, [string]$Url, $Columns) {
     [pscustomobject]@{ Name = $Name; Label = $Label; Url = $Url; Columns = $Columns; Selected = $false }
 }
@@ -171,10 +158,6 @@ function Get-InstalledApp {
     (Get-ScoopState).apps | Where-Object { $_.Name -and $_.Info -notmatch 'Install failed' } |
         ForEach-Object Name
 }
-
-#endregion
-
-#region Scoop actions
 
 # Every scoop call inside a function is piped to Out-Host,
 # otherwise its output would become part of the function's return value.
@@ -224,10 +207,6 @@ function Invoke-Confirmed {
     Wait-Key
     return $true
 }
-
-#endregion
-
-#region Setup
 
 function Test-Administrator {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -305,10 +284,6 @@ function Initialize-Scoop {
     }
     return $true
 }
-
-#endregion
-
-#region Screens
 
 function Update-App {
     Clear-Host
@@ -425,10 +400,6 @@ function Show-BucketManager([object[]]$Buckets) {
     }
 }
 
-#endregion
-
-#region Main
-
 if (Test-Administrator) {
     Write-Warning 'Running as Administrator. Scoop is designed for per-user installs; use a normal terminal.'
     Wait-Key
@@ -465,5 +436,3 @@ while ($true) {
         }
     }
 }
-
-#endregion
