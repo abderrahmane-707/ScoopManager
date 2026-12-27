@@ -202,7 +202,6 @@ set "IS_ADMIN="
 fltmc >nul 2>&1 && set "IS_ADMIN=1"
 if not defined IS_ADMIN exit /b 0
 
-echo.
 echo [WARNING] This script is running as Administrator.
 echo           Scoop is designed for per-user installs: its installer refuses to
 echo           run elevated and packages may end up with wrong permissions.
@@ -565,45 +564,52 @@ exit /b
 set "prefix=%~1"
 set "max_count=%~2"
 set "invalid="
+
+:: Nothing entered
+if not defined choice exit /b
+
+:: Reject any character other than digits, hyphen, comma and space
+set "bad="
+for /f "eol= delims=0123456789-, " %%C in ("!choice!") do set "bad=1"
+if defined bad (
+    echo. & echo Invalid input: !choice!
+    pause
+    exit /b
+)
+
 set "tokens=!choice:,= !"
 
 for %%G in (!tokens!) do (
     set "tok=%%G"
-    set "matched=0"
-    set "noHyphen=!tok:-=!"
+    set "first=" & set "last=" & set "start=" & set "end="
 
-    if not "!tok!"=="!noHyphen!" (
-        set "rangeStart=" & set "rangeEnd="
-        for /f "tokens=1,2 delims=-" %%X in ("!tok!") do (
-            set "rangeStart=%%X"
-            set "rangeEnd=%%Y"
-        )
-        set "isNum1=1" & for /f "delims=0123456789" %%C in ("!rangeStart!") do set "isNum1=0"
-        set "isNum2=1" & for /f "delims=0123456789" %%C in ("!rangeEnd!") do set "isNum2=0"
-
-        if defined rangeStart if defined rangeEnd if "!isNum1!!isNum2!"=="11" (
-            if !rangeStart! geq 1 if !rangeEnd! leq !max_count! if !rangeStart! leq !rangeEnd! (
-                for /L %%N in (!rangeStart!,1,!rangeEnd!) do (
-                    for %%V in (%prefix%%%N) do (
-                        if "!%%V!"=="%ON%" (set "%%V=%OFF%") else (set "%%V=%ON%")
-                    )
-                )
-                set "matched=1"
-            )
-        )
+    if "!tok!"=="!tok:-=!" (
+        :: Single number: treat it as a range of one item
+        set "first=!tok!" & set "last=!tok!"
     ) else (
-        set "isNum=1" & for /f "delims=0123456789" %%C in ("!tok!") do set "isNum=0"
-        if "!isNum!"=="1" if defined tok (
-            if !tok! geq 1 if !tok! leq !max_count! (
-                for %%V in (%prefix%!tok!) do (
-                    if "!%%V!"=="%ON%" (set "%%V=%OFF%") else (set "%%V=%ON%")
-                )
-                set "matched=1"
-            )
+        :: Range: must be exactly in the form number-number
+        for /f "tokens=1,2 delims=-" %%X in ("!tok!") do (
+            if "!tok!"=="%%X-%%Y" set "first=%%X" & set "last=%%Y"
         )
     )
 
-    if "!matched!"=="0" set "invalid=!invalid! !tok!"
+    :: Strip leading zeros so 08 is read as 8, while 0 becomes empty
+    for /f "tokens=* delims=0" %%Z in ("!first!") do set "start=%%Z"
+    for /f "tokens=* delims=0" %%Z in ("!last!") do set "end=%%Z"
+
+    set "matched=0"
+    if defined start if defined end if !start! leq !end! if !end! leq !max_count! set "matched=1"
+
+    if "!matched!"=="1" (
+        :: Toggle every item from start to end
+        for /L %%N in (!start!,1,!end!) do (
+            for %%V in (%prefix%%%N) do (
+                if "!%%V!"=="%ON%" (set "%%V=%OFF%") else (set "%%V=%ON%")
+            )
+        )
+    ) else (
+        set "invalid=!invalid! !tok!"
+    )
 )
 
 if defined invalid (
